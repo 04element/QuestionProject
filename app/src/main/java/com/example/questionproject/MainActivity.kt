@@ -10,6 +10,9 @@ import androidx.compose.foundation.layout.fillMaxSize // 화면 전체 크기를
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding     // 여백을 주는 Modifier
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.material3.AlertDialog
+import androidx.compose.runtime.key
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
@@ -54,37 +57,134 @@ class MainActivity : ComponentActivity() {            // 앱의 시작 화면, C
 @Composable
 fun StudyApp(vm: StudyViewModel = viewModel()) {            // viewModel()이 ViewModel을 만들어 주고 화면 회전에도 유지한다
     var tab by remember { mutableIntStateOf(0) }            // 현재 탭 번호 (0 등록, 1 풀기), 값이 바뀌면 화면 재구성
-    val subject by vm.subject.collectAsState()              // Flow를 Compose State로 변환, 값이 바뀌면 화면이 갱신
+    val subjects by vm.subjects.collectAsState()              // Flow를 Compose State로 변환, 값이 바뀌면 화면이 갱신
+    val current by vm.currentSubject.collectAsState()
     val questions by vm.questions.collectAsState()
+    val cur =
+        current                                       // by로 만든 값은 null 검사 후 바로 쓸 수 없어서 일반 변수에 복사
 
-    Column {                                                // 위에서 아래로 쌓는다
-        Row(Modifier.padding(8.dp)) {                       // 과목 선택 칩을 가로로 배치
-            vm.subjects.forEach { name ->                   // 과목마다 칩 하나씩
+    var showAdd by remember { mutableStateOf(false) }       // 과목 추가 창 표시 여부
+    var showRename by remember { mutableStateOf(false) }    // 과목 수정 창 표시 여부
+    var showDelete by remember { mutableStateOf(false) }    // 과목 삭제 확인 창 표시 여부
+
+    Column {
+        LazyRow(Modifier.padding(8.dp)) {                   // 과목이 많아지면 옆으로 스크롤되는 가로 목록
+            items(subjects, key = { it.id }) { s ->
                 FilterChip(
-                    selected = name == subject,             // 현재 과목이면 강조
-                    onClick = { vm.selectSubject(name) },   // 누르면 과목 변경
-                    label = { Text(name) },
+                    selected = s.id == cur?.id,             // 현재 과목이면 강조
+                    onClick = { vm.selectSubject(s.id) },   // 누르면 과목 변경
+                    label = { Text(s.name) },
                     modifier = Modifier.padding(end = 8.dp)
                 )
             }
+        }
+        Row(Modifier.padding(horizontal = 8.dp)) {          // 과목 관리 버튼 줄
+            TextButton(onClick = { showAdd = true }) { Text("과목 추가") }
+            TextButton(
+                onClick = { showRename = true },
+                enabled = cur != null
+            ) { Text("과목 수정") } // 과목이 없으면 비활성
+            TextButton(onClick = { showDelete = true }, enabled = cur != null) { Text("과목 삭제") }
         }
         TabRow(selectedTabIndex = tab) {                    // 탭 줄
             Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text("문제 등록") })
             Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text("문제 풀기") })
         }
-        if (tab == 0) RegisterScreen(questions, vm::add, vm::delete) // 탭에 따라 화면 전환, vm::add는 함수 자체를 넘기는 문법
-        else PracticeScreen(questions)
+        if (cur == null) {                                  // 과목이 하나도 없을 때 안내
+            Text("과목을 먼저 추가해 주세요", Modifier.padding(16.dp))
+        } else {
+            key(cur.id) {                                   // 과목이 바뀌면 아래 화면의 입력·진행 상태를 처음부터 다시 시작
+                if (tab == 0) RegisterScreen(questions, vm::add, vm::updateQuestion, vm::delete)
+                else PracticeScreen(questions)
+            }
+        }
     }
+
+    if (showAdd) NameDialog(                                // 상태가 true일 때만 창을 그린다
+        title = "과목 추가", initial = "",
+        onConfirm = { vm.addSubject(it); showAdd = false }, // 저장하고 창 닫기
+        onDismiss = { showAdd = false }
+    )
+    if (showRename && cur != null) NameDialog(
+        title = "과목 이름 수정", initial = cur.name,        // 현재 이름이 미리 채워진 상태로 열린다
+        onConfirm = { vm.renameSubject(cur, it); showRename = false },
+        onDismiss = { showRename = false }
+    )
+    if (showDelete && cur != null) AlertDialog(             // 삭제는 실수 방지를 위해 한 번 더 확인
+        onDismissRequest = { showDelete = false },
+        title = { Text("과목 삭제") },
+        text = { Text("'${cur.name}' 과목과 등록된 문제가 모두 삭제돼요.") },
+        confirmButton = {
+            TextButton(onClick = { vm.deleteSubject(cur); showDelete = false }) { Text("삭제") }
+        },
+        dismissButton = { TextButton(onClick = { showDelete = false }) { Text("취소") } }
+    )
+}
+
+@Composable
+fun NameDialog(                                             // 이름 하나를 입력받는 공용 창 (추가, 수정에 같이 사용)
+    title: String,
+    initial: String,                                        // 처음에 채워둘 글자
+    onConfirm: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var name by remember { mutableStateOf(initial) }        // 입력 중인 글자
+    AlertDialog(
+        onDismissRequest = onDismiss,                       // 창 밖을 누르면 닫기
+        title = { Text(title) },
+        text = {
+            OutlinedTextField(
+                value = name, onValueChange = { name = it },
+                singleLine = true, label = { Text("과목 이름") }
+            )
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { onConfirm(name.trim()) },
+                enabled = name.isNotBlank()
+            ) { Text("확인") } // 빈 이름은 막는다
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("취소") } }
+    )
+}
+
+@Composable
+fun EditQuestionDialog(                                     // 문제와 답을 수정하는 창
+    target: Question,                                       // 수정할 문제
+    onSave: (String, String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var q by remember { mutableStateOf(target.question) }   // 기존 문제로 시작
+    var a by remember { mutableStateOf(target.answer) }     // 기존 답으로 시작
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("문제 수정") },
+        text = {
+            Column {
+                OutlinedTextField(value = q, onValueChange = { q = it }, label = { Text("문제") })
+                OutlinedTextField(value = a, onValueChange = { a = it }, label = { Text("답") })
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { onSave(q.trim(), a.trim()) },
+                enabled = q.isNotBlank() && a.isNotBlank()
+            ) { Text("저장") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("취소") } }
+    )
 }
 
 @Composable
 fun RegisterScreen(
     questions: List<Question>,
     onAdd: (String, String) -> Unit,                        // 문제와 답을 받아 저장하는 함수
+    onEdit: (Question, String, String) -> Unit,             // 새로 추가: 수정할 문제, 새 문제, 새 답
     onDelete: (Question) -> Unit
 ) {
     var q by remember { mutableStateOf("") }                // 문제 입력칸의 현재 글자
     var a by remember { mutableStateOf("") }                // 답 입력칸의 현재 글자
+    var editing by remember { mutableStateOf<Question?>(null) } // 지금 수정 중인 문제 (없으면 null)
 
     Column(Modifier.padding(16.dp)) {
         OutlinedTextField(
@@ -103,14 +203,25 @@ fun RegisterScreen(
         LazyColumn {                                        // 긴 목록은 화면에 보이는 것만 그린다
             items(questions, key = { it.id }) { item ->     // key로 항목을 구분해야 삭제 시 깜빡임이 줄어든다
                 Row(
-                    Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(item.question, Modifier.weight(1f)) // 남는 가로 공간을 차지
+                    TextButton(onClick = { editing = item }) { Text("수정") } // 누르면 수정 창이 뜨도록 상태에 저장
                     TextButton(onClick = { onDelete(item) }) { Text("삭제") }
                 }
             }
         }
+    }
+
+    editing?.let { target ->                                // editing이 null이 아닐 때만 실행
+        EditQuestionDialog(
+            target = target,
+            onSave = { newQ, newA -> onEdit(target, newQ, newA); editing = null }, // 저장하고 창 닫기
+            onDismiss = { editing = null }
+        )
     }
 }
 
@@ -125,7 +236,8 @@ fun PracticeScreen(questions: List<Question>) {
         return                                              // 아래 코드는 실행하지 않는다
     }
 
-    val current = questions[index % questions.size]         // 나머지 연산: 끝까지 가면 처음으로 돌아가 반복, 목록 길이가 줄어도 안전
+    val current =
+        questions[index % questions.size]         // 나머지 연산: 끝까지 가면 처음으로 돌아가 반복, 목록 길이가 줄어도 안전
 
     Column(Modifier.padding(16.dp)) {
         Text(current.question, style = MaterialTheme.typography.titleMedium) // 문제 표시
@@ -136,7 +248,8 @@ fun PracticeScreen(questions: List<Question>) {
         )
         if (result == null) {                               // 아직 확인 전이면 "정답 확인" 버튼
             Button(onClick = {
-                result = input.trim().equals(current.answer.trim(), ignoreCase = true) // 공백 제거, 대소문자 무시하고 비교
+                result = input.trim()
+                    .equals(current.answer.trim(), ignoreCase = true) // 공백 제거, 대소문자 무시하고 비교
             }) { Text("정답 확인") }
         } else {                                            // 확인 후에는 결과와 "다음" 버튼
             Text(if (result == true) "정답!" else "오답! 정답: ${current.answer}") // 틀리면 정답을 보여준다
