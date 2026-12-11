@@ -7,7 +7,10 @@ import androidx.room3.RoomDatabase
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 
 
-@Database(entities = [Question::class, Subject::class], version = 1) // 테이블 목록에 Subject 추가
+@Database(
+    entities = [Question::class, Subject::class, Topic::class],
+    version = 1
+) // 테이블 목록에 Topic 추가
 abstract class AppDatabase : RoomDatabase() {
     abstract fun questionDao(): QuestionDao
 
