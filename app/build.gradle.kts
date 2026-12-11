@@ -57,4 +57,5 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.9.0") // Compose에서 viewModel()을 쓰게 해주는 라이브러리
     implementation("androidx.sqlite:sqlite-bundled:2.7.1") // Room이 DB를 열 때 쓰는 SQLite 엔진 (앱에 포함되어 배포됨)
     ksp("androidx.room3:room3-compiler:3.0.3") // @Entity, @Dao, @Database를 읽고 AppDatabase_Impl을 생성
+    implementation("androidx.compose.material:material-icons-core") // Icons.Default.Edit, Delete, Add 같은 기본 아이콘 모음
 }
