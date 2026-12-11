@@ -22,10 +22,12 @@ android {
 
     buildTypes {
         release {
-            optimization {
-                enable = true
-                packageScope = setOf("androidx.**", "kotlin.**", "kotlinx.**")
-            }
+            isMinifyEnabled = false          // 코드 축소, 난독화(R8) 끄기: 이 에러의 원인이 되는 단계를 건너뛴다
+            isShrinkResources = false        // 리소스 축소도 끈다 (minify가 꺼지면 같이 꺼야 한다)
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
         }
     }
     compileOptions {
